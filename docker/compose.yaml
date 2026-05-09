@@ -1,0 +1,74 @@
+
+x-config:
+  virtual_host: &virtual_host try.dev.test
+  web_service: &web_service try-web
+  db_service: &db_service try-db
+  db_data_volume: &db_data_volume try-mysql-data
+  php_tag: &php_tag 8.4-apache
+  composer_tag: &composer_tag 2.8
+  xdebug_mode: &xdebug_mode debug,develop
+  mysql_tag: &mysql_tag 8.4
+  mysql_port: &mysql_port 3306
+  mysql_database: &mysql_database app
+  mysql_user: &mysql_user user
+  mysql_password: &mysql_password pass
+  mysql_root_password: &mysql_root_password pass
+  mysql_character_set_server: &mysql_character_set_server utf8mb4
+  mysql_collation_server: &mysql_collation_server utf8mb4_bin
+
+services:
+
+  *web_service :
+    build:
+      context: ./web
+      args:
+        PHP_TAG: *php_tag
+        COMPOSER_TAG: *composer_tag
+    depends_on:
+      *db_service :
+        condition: service_healthy
+    expose:
+      - 80
+    volumes:
+      - ../src:/var/www
+      - ./:/docker
+    environment:
+      VIRTUAL_HOST: *virtual_host
+      XDEBUG_MODE: *xdebug_mode
+      MYSQL_HOST: *db_service
+      MYSQL_PORT: *mysql_port
+      MYSQL_DATABASE: *mysql_database
+      MYSQL_USER: *mysql_user
+      MYSQL_PASSWORD: *mysql_password
+
+  *db_service :
+    build:
+      context: ./db
+      args:
+        MYSQL_TAG: *mysql_tag
+        MYSQL_CHARACTER_SET_SERVER: *mysql_character_set_server
+        MYSQL_COLLATION_SERVER: *mysql_collation_server
+    expose:
+      - 3306
+    environment:
+      MYSQL_DATABASE: *mysql_database
+      MYSQL_USER: *mysql_user
+      MYSQL_PASSWORD: *mysql_password
+      MYSQL_ROOT_PASSWORD: *mysql_root_password
+    volumes:
+      - type: volume
+        source: *db_data_volume
+        target: /var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p$$MYSQL_ROOT_PASSWORD"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+networks:
+  default:
+    name: nginx-proxy
+    external: true
+
+volumes:
+  *db_data_volume :
